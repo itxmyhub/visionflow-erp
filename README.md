@@ -26,7 +26,18 @@ production-erp/  db/  apex/  docs/
 
 ## Installing
 
-Written for **Oracle APEX 26.2**. Run each file in *SQL Workshop > SQL Scripts*, in this order.
+Written for **Oracle APEX 26.2**. Run SQL files in *SQL Workshop > SQL Scripts*, in the order given.
+
+### Option A: import the application export
+
+`apex-export/f110951.sql` holds the application itself (pages, menu, security settings). It has no tables, packages or data, so build those first.
+
+1. Database: `purchase-erp/db/01` to `08`, `sales-erp/db/01` to `13`, `production-erp/db/01` and `02`.
+2. Code the screens call: `purchase-erp/apex/10_app_support.sql` and `17_print.sql`, `sales-erp/apex/09_sales_ui.sql`, `production-erp/apex/01_production_ui.sql`.
+3. *App Builder > Import*, choose `apex-export/f110951.sql`, pick your parsing schema and install.
+4. Do step 7 under Option B to create your company.
+
+### Option B: build the pages from the scripts
 
 1. Create an APEX application (Universal Theme) with application security using APEX accounts.
 2. Set the constants at the top of `purchase-erp/apex/11_apex_generator.sql` to your own workspace id, parsing schema, application id, theme template ids, breadcrumb and navigation list. **The pages will not build without this step.**
