@@ -1,0 +1,45 @@
+# VisionFlow ERP
+
+A small ERP built with **Oracle APEX, SQL and PL/SQL**: purchasing, sales up to dispatch, and production, sharing one inventory and general ledger.
+
+## Modules
+
+| Module | Cycle |
+|---|---|
+| **Purchase** | Requisition → Supplier Quotation → Comparison → Purchase Order → Gate Pass → Inspection → GRN → Invoice (landed cost) → Payment / Return |
+| **Sales** | Inquiry → Quotation → Sales Order (approval, stock reservation) → Delivery Challan → Outward Gate Pass |
+| **Production** | Bill of Materials → Production Order → Material Issue → Finished Goods Receipt |
+
+Also: weighted-average stock, automatic journal vouchers, supplier ledger, approval levels, roles per company, audit trail, reports, and one common A4 print template for documents and lists.
+
+Not built yet: sales invoice, customer ledger, receipts, sales returns and credit notes.
+
+## Folders
+
+```
+purchase-erp/    db/    tables, packages, views, seed data, tests
+                 apex/  page generator, pages, print template
+                 docs/  workflow and architecture
+sales-erp/       db/  apex/  docs/
+production-erp/  db/  apex/  docs/
+```
+
+## Installing
+
+Written for **Oracle APEX 26.2**. Run each file in *SQL Workshop > SQL Scripts*, in this order.
+
+1. Create an APEX application (Universal Theme) with application security using APEX accounts.
+2. Set the constants at the top of `purchase-erp/apex/11_apex_generator.sql` to your own workspace id, parsing schema, application id, theme template ids, breadcrumb and navigation list. **The pages will not build without this step.**
+3. Purchase database: `purchase-erp/db/01` to `08`.
+4. Sales database: `sales-erp/db/01` to `13`.
+5. Production database: `production-erp/db/01` and `02`.
+6. Pages: `purchase-erp/apex/10` to `17` (run `17_print.sql` before `12_build_shared.sql`), then `sales-erp/apex/09` to `12`, then `production-erp/apex/01` and `02`.
+7. Create your company with `erp_setup.create_company` (see the comment at the top of `purchase-erp/db/08_setup_seed.sql`), then re-run `sales-erp/db/06_sales_init_companies.sql` and run `pkg_production.install_company(<company_id>)`.
+
+The page scripts use APEX's internal import API (`wwv_flow_imp*`). That API is undocumented and may change between APEX releases. The database scripts do not depend on it.
+
+## Tests
+
+Tests create their own throw-away company and roll back:
+`purchase-erp/db/09_cycle_test.sql`, `sales-erp/db/tests/`, `production-erp/db/tests/`.
+`purchase-erp/db/tests/` renders the printouts of an existing database.
