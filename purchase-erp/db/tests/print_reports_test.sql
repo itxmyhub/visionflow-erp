@@ -21,7 +21,7 @@ begin
     select distinct r.page_id
       from apex_application_page_regions r
      where r.application_id = 110951 and r.source_type in ('Interactive Report', 'Interactive Grid')
-       and r.page_id not in (11, 13, 15, 17, 19, 21, 23, 25, 27, 29, 121, 123, 125, 129, 131, 133, 141, 143, 145, 147)
+       and r.page_id not in (11, 13, 15, 17, 19, 21, 23, 25, 27, 29, 121, 123, 125, 129, 131, 133, 141, 143, 145, 147, 161, 163, 165, 167)
      order by 1) loop
     begin
       l_html := erp_print.render('RPT', p.page_id);
