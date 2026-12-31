@@ -64,7 +64,7 @@ create or replace package body erp_print as
   function is_money (p_label in varchar2) return boolean is
   begin
     return instr(p_label, '%') = 0
-       and regexp_like(p_label, 'amount|rate|value|total|debit|credit|cost|discount|gross|net|charges|balance|payable|price|tax$|^tax', 'i')
+       and regexp_like(p_label, 'amount|rate|value|total|debit|credit|cost|discount|gross|net|charges|balance|payable|price|tax$|^tax|basic|allowances|overtime|deductions|eobi|advance|installment|recovered|pay$', 'i')
        and not regexp_like(p_label, 'exch|no\.$|type|code|name|days', 'i');
   end is_money;
 
@@ -474,6 +474,42 @@ create or replace package body erp_print as
       q.totals := 'select h.material_cost "Material Cost", h.labour_cost "Labour Cost", h.overhead_cost "Overhead Cost",
         h.total_cost "Total Cost" from pm_txn h where h.txn_id = :id';
       q.signs := 'Prepared By,Checked By,Approved By,Store Keeper';
+    when 'PSL' then
+      q.title := 'Salary Slip'; q.page_no := 167;
+      q.head := 'select r.run_no || ''/'' || e.emp_code, last_day(r.pay_month), r.status, r.branch_id, r.created_by, r.approved_by,
+        null, null, (select base_currency from erp_companies c where c.company_id = r.company_id), e.full_name "Employee",
+        e.emp_code "Employee Code", (select dept_name from erp_departments d where d.dept_id = e.dept_id) "Department",
+        (select name from hr_setup g where g.setup_id = e.designation_id) "Designation", to_char(r.pay_month, ''FMMonth YYYY'') "Month",
+        s.paid_days "Paid Days", s.month_days "Month Days", e.bank_name "Bank", e.bank_account "Account No."
+        from hr_payslip s join hr_payrun r on r.payrun_id = s.payrun_id join hr_employee e on e.employee_id = s.employee_id
+        where s.payslip_id = :id and r.company_id = :co';
+      q.lines := 'select case j.kind when ''E'' then ''Earning'' else ''Deduction'' end "Type", j.name "Description", j.amt "Amount"
+        from hr_payslip p, json_table(p.pay_lines, ''$[*]'' columns (ord for ordinality, kind varchar2(1) path ''$.k'',
+        name varchar2(100) path ''$.n'', amt number path ''$.a'')) j where p.payslip_id = :id order by j.ord';
+      q.totals := 'select s.gross "Gross Pay", s.deductions + s.income_tax + s.eobi + s.advance "Total Deductions", s.net_pay "Net Pay"
+        from hr_payslip s where s.payslip_id = :id';
+      q.signs := 'Prepared By,Checked By,Approved By,Employee';
+    when 'PRUN' then
+      q.title := 'Salary Sheet'; q.page_no := 167; q.land := true;
+      q.head := 'select h.run_no, last_day(h.pay_month), h.status, h.branch_id, h.created_by, h.approved_by, null, null,
+        (select base_currency from erp_companies c where c.company_id = h.company_id), to_char(h.pay_month, ''FMMonth YYYY'') "Month",
+        h.pay_date "Payment Date", h.remarks "Remarks" from hr_payrun h where h.payrun_id = :id and h.company_id = :co';
+      q.lines := 'select e.emp_code "Code", e.full_name "Employee", s.paid_days "Days", s.basic "Basic", s.allowances "Allowances",
+        s.overtime "Overtime", s.gross "Gross", s.deductions "Deductions", s.income_tax "Income Tax", s.eobi "EOBI",
+        s.advance "Advance", s.net_pay "Net Pay" from hr_payslip s join hr_employee e on e.employee_id = s.employee_id
+        where s.payrun_id = :id order by e.emp_code';
+      q.totals := 'select sum(s.gross) "Total Gross", sum(s.gross - s.net_pay) "Total Deductions", sum(s.net_pay) "Total Net Pay"
+        from hr_payslip s where s.payrun_id = :id';
+    when 'ADV' then
+      q.title := 'Staff Advance Voucher'; q.page_no := 165;
+      q.head := 'select h.advance_no, h.advance_date, h.status, h.branch_id, h.created_by, null, null, null,
+        (select base_currency from erp_companies c where c.company_id = h.company_id), e.full_name "Employee",
+        e.emp_code "Employee Code", (select account_title from erp_bank_accounts b where b.bank_account_id = h.bank_account_id) "Paid From",
+        h.remarks "Remarks" from hr_advance h join hr_employee e on e.employee_id = h.employee_id
+        where h.advance_id = :id and h.company_id = :co';
+      q.totals := 'select h.installment "Monthly Installment", h.recovered "Recovered", h.amount - h.recovered "Balance",
+        h.amount "Advance Amount" from hr_advance h where h.advance_id = :id';
+      q.signs := 'Prepared By,Checked By,Approved By,Received By';
     else
       null;
     end case;
@@ -803,12 +839,14 @@ create or replace package body erp_print as
       when 143 then l_type := 'PRD';  l_item := 'P143_ORDER_ID';
       when 145 then l_type := 'PMI';  l_item := 'P145_TXN_ID';
       when 147 then l_type := 'PFG';  l_item := 'P147_TXN_ID';
+      when 165 then l_type := 'ADV';  l_item := 'P165_ADVANCE_ID';
+      when 167 then l_type := 'PRUN'; l_item := 'P167_PAYRUN_ID';
       else null;
     end case;
 
     if l_type is not null then
       l_id := v(l_item);
-    elsif l_page <> 129 then
+    elsif l_page not in (129, 161) then   -- an employee record is not a list
       select count(*) into l_n from apex_application_page_regions
        where application_id = nv('APP_ID') and page_id = l_page
          and source_type in ('Interactive Report', 'Interactive Grid');
